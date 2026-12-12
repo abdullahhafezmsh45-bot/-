@@ -1,0 +1,110 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>لعبة المافيا</title>
+<meta name="claude:search" content="لعبة المافيا الجماعية على موبايل واحد. تكتب أسماء اللاعبين، توزع الأدوار بكروت متحركة، وتدير الليل والتصويت. تصميم أسود وأحمر مع موشن جرافيك. Arabic Mafia / Werewolf party game.">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;box-sizing:border-box;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 20%,var(--b1,#5a0a12),var(--b2,#170406) 65%) var(--b2,#170406);color:#fff;font-family:Cairo,system-ui,sans-serif;text-align:center;overflow-x:hidden;transition:.6s}
+body.night{background:radial-gradient(circle at 80% 8%,#1d2450,#07060f 60%) #07060f}
+canvas{position:fixed;inset:0;pointer-events:none;width:100%;height:100%}
+#app{position:relative;max-width:440px;margin:auto;padding:18px}
+h1{font-size:44px;margin:4px 0;animation:title .9s cubic-bezier(.2,1.6,.4,1) both;text-shadow:0 0 24px #e0243a}
+h2{margin:8px 0}p{color:#d9b9bd}
+button,input{font:inherit;color:#fff;border-radius:14px;border:1px solid #7a2530;background:#2a090e;padding:12px;width:100%;margin:5px 0}
+button{cursor:pointer;transition:transform .15s}button:active{transform:scale(.95)}button:disabled{opacity:.4}
+.hero g[data-a]{cursor:pointer}.pop{animation:pop .5s cubic-bezier(.3,1.6,.5,1);transform-origin:110px 80px}@keyframes pop{from{transform:scale(.5);opacity:0}}
+.go{background:var(--ac,#d62839);border:0;font-weight:900;animation:pulse 1.8s infinite}
+.sel{background:#d62839}
+.row{display:flex;gap:6px;flex-wrap:wrap}.row>*{flex:1;min-width:44px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#app>*:not(h1,.go,.hero,.big){animation:in .45s both}#app>*:nth-child(3){animation-delay:.08s}#app>*:nth-child(4){animation-delay:.16s}#app>*:nth-child(n+5){animation-delay:.24s}
+.card{height:330px;perspective:900px;margin:12px 30px;cursor:pointer}
+.in{position:relative;height:100%;transform-style:preserve-3d;transition:transform .7s cubic-bezier(.3,1.4,.5,1)}
+.flip .in{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border:3px solid #e8c987;border-radius:20px;background:linear-gradient(160deg,#4a0b13,#120305);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px}
+.back{transform:rotateY(180deg)}.big{font-size:90px;animation:float 2.4s ease-in-out infinite}
+.hero{width:190px;animation:float 3s ease-in-out infinite}
+@keyframes in{from{opacity:0;transform:translateY(30px) scale(.94)}}
+@keyframes title{from{opacity:0;transform:scale(2.6);letter-spacing:0;filter:blur(12px)}}
+@keyframes pulse{50%{box-shadow:0 0 22px #ff3b50}}
+@keyframes float{50%{transform:translateY(-10px)}}
+#wipe{position:fixed;inset:0;background:#d62839;pointer-events:none;transform:translateX(101%);z-index:5}
+#wipe.run{animation:wipe .6s ease-in-out}
+@keyframes wipe{0%{transform:translateX(101%) skewX(-12deg)}50%{transform:none}100%{transform:translateX(-101%) skewX(-12deg)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body><canvas id="c"></canvas><div id="wipe"></div><main id="app"></main>
+<script>
+const R={mafia:['💀','مافيا','اتفقوا بالليل على الضحية'],mute:['🤐','مافيا التسكيت','مافيا، وكمان بتسكّت لاعب في النهار اللي بعده'],doc:['💉','الدكتور','انقذ لاعب كل ليلة'],det:['🔍','المحقق','اكشف لاعب كل ليلة'],sniper:['🎯','القناص','طلقة واحدة على لاعب عشوائي'],cit:['🧑','مواطن','اكتشف المافيا وصوّت ضدها']};
+const S={n:6,m:2,doc:1,det:1,sniper:1,reveal:1,names:[]};
+try{Object.assign(S,JSON.parse(localStorage.mafia||'{}'))}catch(e){}
+const save=()=>{try{localStorage.mafia=JSON.stringify(S)}catch(e){}};
+const $=s=>document.querySelector(s),esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+let P=[],night,used,round,playing;
+function view(html,binds={},wipe){
+ const draw=()=>{$('#app').innerHTML=html;document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>binds[b.dataset.a](b.dataset.v,b));if(playing){const r=document.createElement('button');r.textContent='🔄 إعادة الدور';r.onclick=()=>{if(r.dataset.ok)return deal(P.map(p=>p.n));r.dataset.ok=1;r.textContent='دوس تاني للتأكيد'};$('#app').append(r)}scrollTo(0,0)};
+ if(!wipe)return draw();
+ const w=$('#wipe');w.classList.remove('run');void w.offsetWidth;w.classList.add('run');setTimeout(draw,280)}
+const btn=(t,a,c='',v='')=>`<button class="${c}" data-a="${a}" data-v="${v}">${t}</button>`;
+const man=(x,y,s,k,d)=>`<g transform="translate(${x} ${y}) scale(${s})"><path d="M-45 95Q-42 35 0 30Q42 35 45 95Z" fill="${d}" stroke="${k}" stroke-width="2"/><path d="M-7 32L0 70L7 32Z" fill="${k}"/><circle r="24" cy="8" fill="#2b1a1c"/><path d="M-42-4H42L24-10Q22-40 0-34Q-22-40-24-10Z" fill="${d}" stroke="${k}" stroke-width="1.5"/><path d="M-24-12H24" stroke="${k}" stroke-width="6"/><circle cx="-8" cy="7" r="2.5" fill="${k}"/><circle cx="8" cy="7" r="2.5" fill="${k}"/></g>`;
+const C=[['#3ea6ff','#0d2a4a','#0f3a6b','#040b17','#1f6fd0'],['#ff4455','#4a0d14','#5a0a12','#170406','#d62839'],['#3ddc84','#0d3a24','#0d4f30','#03120b','#178a50']];
+function theme(i){const s=document.body.style;s.setProperty('--b1',C[i][2]);s.setProperty('--b2',C[i][3]);s.setProperty('--ac',C[i][4])}
+function home(){playing=false;document.body.className='';if(!S.order)S.order=[0,1,2];const o=S.order;theme(o[1]);
+const fig=(k,x,y,z)=>`<g data-a="c" data-v="${k}"${k==1?' class="pop"':''}>${man(x,y,z,C[o[k]][0],C[o[k]][1])}</g>`;
+view(`<svg class="hero" viewBox="0 0 220 170">${fig(0,55,70,.8)}${fig(2,165,70,.8)}${fig(1,110,60,1.1)}</svg><p>دوس على شخصية عشان تغيّر اللون</p><h1>لعبة المافيا</h1><p>موبايل واحد، وكل واحد يشوف دوره في السر</p>${btn('▶ العب','s','go')}${btn('📖 شرح اللعبة','h')}`,{c:v=>{const k=+v;[o[1],o[k]]=[o[k],o[1]];save();home()},s:()=>setup(true),h:()=>view(`<h2>شرح اللعبة</h2>${Object.values(R).map(r=>`<p>${r[0]} <b>${r[1]}</b>: ${r[2]}</p>`).join('')}<p>🤐 واحد من المافيا بيبقى مافيا التسكيت.</p>${btn('رجوع','b')}`,{b:home},true)},true)}
+function setup(w){const max=Math.floor((S.n-1)/2);S.m=Math.min(S.m,max,3);
+ const nums=(a,b,cur,k)=>`<div class="row">${Array.from({length:b-a+1},(_,i)=>btn(a+i,k,cur==a+i?'sel':'',a+i)).join('')}</div>`;
+ const tog=(k,t)=>btn(t+(S[k]?' ✅':' ⬜'),'t',S[k]?'sel':'',k);
+ view(`<h2>إعدادات اللعبة</h2><p>عدد اللاعبين</p>${nums(4,12,S.n,'n')}<p>عدد المافيا</p>${nums(1,Math.min(3,max),S.m,'m')}<p>الأدوار الخاصة</p><div class="grid">${tog('doc','💉 الدكتور')}${tog('det','🔍 المحقق')}${tog('sniper','🎯 القناص')}${tog('reveal','👁 كشف دور المُقصى')}</div>${btn('التالي','x','go')}${btn('رجوع','b')}`,{n:v=>{S.n=+v;setup()},m:v=>{S.m=+v;setup()},t:k=>{S[k]^=1;setup()},x:()=>names(),b:home},w)}
+function names(){view(`<h2>أسماء اللاعبين</h2>${Array.from({length:S.n},(_,i)=>`<input placeholder="اسم اللاعب ${i+1}" value="${esc(S.names[i]||'')}">`).join('')}<p id="err"></p>${btn('ابدأ اللعبة','g','go')}${btn('رجوع','b')}`,{b:()=>setup(true),g:()=>{const v=[...document.querySelectorAll('input')].map(i=>i.value.trim());S.names=v;save();
+ if(v.some(x=>!x)||new Set(v).size<v.length){$('#err').textContent='اكتب كل الأسماء من غير تكرار';return}deal(v)}},true)}
+function deal(v){
+ const w=n=>['عبدالله','نسمه','نسمة'].includes(n)?3:1;
+ P=v.map(n=>({n,r:'cit',live:1}));let pool=[...P];
+ const k=S.order?S.order[1]:1,norm=n=>n.replace(/\s/g,'').replace(/ة$/,'ه');
+ const find=names=>pool.filter(p=>names.includes(norm(p.n))).sort(()=>Math.random()-.5)[0];
+ const forced=(k==2?[['عبدالله']]:k==0?[['عبدالله'],['نسمه','رحيق']]:[]).map(find).filter(Boolean);
+ const count=Math.min(Math.max(S.m,forced.length),Math.floor((v.length-1)/2));
+ for(const p of forced.slice(0,count)){p.r='mafia';pool.splice(pool.indexOf(p),1)}
+ for(let i=Math.min(forced.length,count);i<count;i++){let x=Math.random()*pool.reduce((a,p)=>a+w(p.n),0),j=0;while((x-=w(pool[j].n))>0)j++;pool.splice(j,1)[0].r='mafia'}
+ for(const k of ['doc','det','sniper'])if(S[k]&&pool.length)pool.splice(Math.random()*pool.length|0,1)[0].r=k;
+ const M=P.filter(p=>p.r=='mafia');M[Math.random()*M.length|0].mute=1;
+ used=0;round=1;playing=true;card(0)}
+function card(i){if(i==P.length)return startNight();const p=P[i],r=role(p);
+ const mates=p.r=='mafia'?P.filter(q=>q.r=='mafia'&&q!=p).map(q=>esc(q.n)).join('، '):'';
+ view(`<h2>ادي الموبايل لـ ${esc(p.n)}</h2><div class="card" data-a="f"><div class="in"><div class="face"><div class="big">🎩</div><p>دوس على الكارت</p></div><div class="face back"><div class="big">${r[0]}</div><h2>${r[1]}</h2><p>${r[2]}</p>${mates?`<p>زميلك: ${mates}</p>`:''}</div></div></div>${btn('خبّي الكارت والتالي','n','go')}`,{f:(_,e)=>e.classList.toggle('flip'),n:()=>card(i+1)},true)}
+const role=p=>R[p.mute?'mute':p.r];
+const alive=()=>P.filter(p=>p.live);
+function pick(title,list,done,skip){view(`<h2>${title}</h2><div class="grid">${list.map(p=>btn(esc(p.n),'p','',P.indexOf(p))).join('')}</div>${skip?btn(skip,'k'):''}`,{p:v=>done(P[v]),k:()=>done(null)},true)}
+function startNight(){document.body.className='night';night={};
+ view(`<div class="big">🌙</div><h1>الليلة ${round}</h1><p>الكل يغمّض عينه، والراوي ياخد الموبايل</p>${btn('ابدأ','g','go')}`,{g:()=>step(0)},true)}
+function step(i){const has=r=>alive().some(p=>p.r==r),next=()=>step(i+1);
+ const steps=[['mafia','💀 المافيا: اختاروا الضحية',p=>{night.kill=p;next()}],
+ ['mafia','🤐 المافيا المُسكِت: سكّت مين؟',p=>{night.mute=p;next()}],
+ ['doc','💉 الدكتور: تنقذ مين؟',p=>{night.save=p;next()}],
+ ['det','🔍 المحقق: تكشف مين؟',p=>view(`<div class="big">${p.r=='mafia'?'🚨':'✅'}</div><h2>${esc(p.n)} ${p.r=='mafia'?'مافيا':'مش مافيا'}</h2>${btn('خبّي','g','go')}`,{g:next},true)]];
+ if(i<steps.length){const[r,t,f]=steps[i];if(!S[r]&&(r=='doc'||r=='det'))return next();
+  return (i==1?alive().some(p=>p.mute):has(r))?pick(t,r=='det'?alive().filter(p=>p.r!='det'):i==0?alive().filter(p=>p.r!='mafia'):alive(),f,i==1?'من غير إسكات':''):view(`<h2>${t}</h2><p>استنى ثواني وكمّل</p>${btn('كمّل','g')}`,{g:next},true)}
+ const s=alive().find(p=>p.r=='sniper');
+ if(s&&!used&&!night.asked){night.asked=1;return view(`<div class="big">🎯</div><h2>القناص: تضرب الليلة؟</h2><p>الطلقة بتصيب لاعب عشوائي</p>${btn('اضرب','y','go')}${btn('مش دلوقتي','g')}`,{y:()=>{used=1;const t=alive().filter(p=>p!=s);night.shot=t[Math.random()*t.length|0];step(i)},g:()=>step(i)},true)}
+ morning()}
+function morning(){document.body.className='';const dead=[];
+ if(night.kill&&night.kill!=night.save)dead.push(night.kill);
+ if(night.shot&&night.shot!=night.save&&!dead.includes(night.shot))dead.push(night.shot);
+ dead.forEach(p=>p.live=0);if(check())return;
+ const m=night.mute&&night.mute.live?night.mute:null;
+ view(`<div class="big">${dead.length?'💀':'☀️'}</div><h1>الصبح طلع</h1>${dead.length?dead.map(p=>`<h2>مات ${esc(p.n)}${S.reveal?' ('+role(p)[1]+')':''}</h2>`).join(''):'<h2>محدش مات</h2>'}${m?`<p>🤐 ${esc(m.n)} ممنوع يتكلم النهارده</p>`:''}${btn('التصويت','g','go')}`,{g:()=>pick('مين هيخرج؟',alive(),out,'تعادل، محدش يخرج')},true)}
+function out(p){const go=()=>{round++;startNight()};if(!p)return go();p.live=0;if(check())return;
+ view(`<div class="big">⚖️</div><h2>خرج ${esc(p.n)}</h2>${S.reveal?`<p>كان ${role(p)[1]}</p>`:''}${btn('الليل','g','go')}`,{g:go},true)}
+function check(){const a=alive(),m=a.filter(p=>p.r=='mafia').length;if(m&&m<a.length-m)return false;
+ document.body.className='';boom=200;playing=false;
+ view(`<div class="big">${m?'💀':'🏆'}</div><h1>${m?'المافيا كسبت':'المواطنين كسبوا'}</h1>${P.map(p=>`<p>${role(p)[0]} ${esc(p.n)}: ${role(p)[1]}</p>`).join('')}${btn('جولة جديدة بنفس الأسماء','g','go')}${btn('الرئيسية','h')}`,{g:()=>deal(P.map(p=>p.n)),h:home},true);return true}
+const c=$('#c'),x=c.getContext('2d');let boom=0;
+const D=Array.from({length:45},()=>({x:Math.random(),y:Math.random(),s:Math.random()*2+1}));
+if(!matchMedia('(prefers-reduced-motion:reduce)').matches)(function loop(){
+ if(c.width!=innerWidth||c.height!=innerHeight){c.width=innerWidth;c.height=innerHeight}
+ x.clearRect(0,0,c.width,c.height);const n=document.body.className;
+ for(const d of D){d.y=(d.y+(boom?.008:-.0007)*d.s/2+1)%1;x.fillStyle=boom?`hsl(${d.s*140},90%,60%)`:n?'#aab8ff':'#ff5a4d';x.globalAlpha=.55;x.fillRect(d.x*c.width+Math.sin(d.y*20)*8,d.y*c.height,boom?d.s*3:d.s,boom?d.s*5:d.s)}
+ if(boom)boom--;requestAnimationFrame(loop)})();
+home();
+</script></body></html>
